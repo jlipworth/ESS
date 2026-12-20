@@ -60,6 +60,9 @@ See also `ess-r-set-evaluation-env' and `ess-r-evaluation-env'."
   "Current package info cache.
 See `ess-r-package-info' for its structure.")
 
+(defvar-local ess-r-package--info-cache-dir nil
+  "Directory for which `ess-r-package--info-cache' was computed.")
+
 (defcustom ess-r-package-library-paths nil
   "Default path to find user packages.
 Can be either a string specifying a directory or a list of
@@ -126,7 +129,9 @@ is searched from that directory instead of `default-directory'."
 Return an plist with the keys :name and :root. When not in a
 package return \\='(nil). This value is cached buffer-locally for
 efficiency reasons."
-  (if (and (null dir) (car ess-r-package--info-cache))
+  (if (and (null dir)
+           ess-r-package--info-cache
+           (equal ess-r-package--info-cache-dir default-directory))
       ess-r-package--info-cache
     (let* ((path (ess-r-package--find-package-path (or dir default-directory)))
            (name (when path
@@ -141,6 +146,7 @@ efficiency reasons."
       ;; If DIR was supplied we cannot cache in the current buffer.
       (if dir
           info
+        (setq-local ess-r-package--info-cache-dir default-directory)
         (setq-local ess-r-package--info-cache info)))))
 
 (defun ess-r-package--all-source-dirs (dir)
@@ -392,11 +398,12 @@ With prefix argument ARG, run tests on current file only."
   "Offer to save modified files in the current project.
 Respects `ess-save-silently', which see."
   (let ((cur-proj ess-r-package--info-cache))
-    (dolist (buf (buffer-list))
-      (when-let* ((file (buffer-file-name buf))
-                 (buf-proj (buffer-local-value 'ess-r-package--info-cache buf)))
-        (when (equal cur-proj buf-proj)
-          (ess-save-file file))))))
+    (when (car cur-proj)
+      (dolist (buf (buffer-list))
+        (when-let* ((file (buffer-file-name buf))
+                   (buf-proj (buffer-local-value 'ess-r-package--info-cache buf)))
+          (when (equal cur-proj buf-proj)
+            (ess-save-file file)))))))
 
 (defun ess-r-devtools-document-package (&optional arg)
   "Interface for `devtools::document()'.
@@ -558,7 +565,8 @@ package mode. Use this function if state of the buffer such as
 `default-directory' has changed."
   (when ess-r-package-mode
     (ess-r-package-mode -1))
-  (setq ess-r-package--info-cache nil)
+  (setq ess-r-package--info-cache nil
+        ess-r-package--info-cache-dir nil)
   (ess-r-package-auto-activate))
 
 (defvar-local ess-r--old-default-dir nil)

@@ -121,6 +121,59 @@
     (should (not (ess-r-project "~")))))
 
 
+(ert-deftest ess-r-package-negative-cache-test ()
+  (let* ((tmp (make-temp-file "ess-pkg-cache-" t))
+         (nopkg-dir (file-name-as-directory (expand-file-name "nopkg" tmp)))
+         (pkg-root (expand-file-name "mypkg" tmp))
+         (pkg-r-dir (file-name-as-directory (expand-file-name "R" pkg-root)))
+         (calls 0)
+         (orig (symbol-function 'ess-r-package--find-package-path)))
+    (unwind-protect
+        (progn
+          (make-directory nopkg-dir t)
+          (make-directory pkg-r-dir t)
+          (write-region "Package: mypkg\nVersion: 0.1.0\n" nil
+                        (expand-file-name "DESCRIPTION" pkg-root))
+          (cl-letf (((symbol-function 'ess-r-package--find-package-path)
+                     (lambda (&optional d)
+                       (setq calls (1+ calls))
+                       (funcall orig d))))
+            (with-temp-buffer
+              (let ((default-directory nopkg-dir)
+                    (ess-r-package-auto-activate t))
+                (text-mode)
+                ;; `after-change-major-mode-hook' probed once and cached '(nil)
+                (should (= calls 1))
+                (should (equal (ess-r-package-info) '(nil)))
+                (should (null (ess-r-package-name)))
+                (should (null (ess-r-package-project)))
+                (should (= calls 1))
+                ;; Re-activating invalidates the cache and re-probes once
+                (ess-r-package-re-activate)
+                (should (= calls 2))
+                (should (equal (ess-r-package-info) '(nil)))
+                (should (= calls 2))
+                ;; Explicit DIR bypasses the buffer-local cache
+                (should (equal (ess-r-package-info nopkg-dir) '(nil)))
+                (should (= calls 3))
+                ;; Changing `default-directory' via `cd' invalidates stale negative cache
+                (cd pkg-r-dir)
+                (let ((info (ess-r-package-info)))
+                  (should (= calls 4))
+                  (should (equal (plist-get info :name) "mypkg"))
+                  (should (equal (file-truename (plist-get info :root))
+                                 (file-truename pkg-root))))
+                ;; Subsequent lookup in the same package directory hits the cache
+                (should (equal (ess-r-package-name) "mypkg"))
+                (should (= calls 4))
+                ;; Changing `default-directory' back invalidates stale positive cache
+                (cd nopkg-dir)
+                (should (equal (ess-r-package-info) '(nil)))
+                (should (= calls 5))
+                (should (equal (ess-r-package-info) '(nil)))
+                (should (= calls 5))))))
+      (delete-directory tmp t))))
+
 (provide 'ess-test-r-package)
 
 ;;; ess-test-r-package.el ends here
