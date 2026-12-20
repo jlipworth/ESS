@@ -121,6 +121,48 @@
     (should (not (ess-r-project "~")))))
 
 
+(ert-deftest ess-r-package-negative-cache-test ()
+  (let ((dir (file-name-as-directory (make-temp-file "ess-nopkg-" t)))
+        (calls 0)
+        (orig (symbol-function 'ess-r-package--find-package-path)))
+    (unwind-protect
+        (cl-letf (((symbol-function 'ess-r-package--find-package-path)
+                   (lambda (&optional d)
+                     (setq calls (1+ calls))
+                     (funcall orig d))))
+          (with-temp-buffer
+            (let ((default-directory dir)
+                  (ess-r-package-auto-activate t))
+              (text-mode)
+              ;; `after-change-major-mode-hook' probed once and cached '(nil)
+              (should (= calls 1))
+              (should (equal (ess-r-package-info) '(nil)))
+              (should (null (ess-r-package-name)))
+              (should (null (ess-r-package-project)))
+              (should (= calls 1))
+              ;; Re-activating invalidates the cache and re-probes once
+              (ess-r-package-re-activate)
+              (should (= calls 2))
+              (should (equal (ess-r-package-info) '(nil)))
+              (should (= calls 2))
+              ;; Explicit DIR bypasses the buffer-local cache
+              (should (equal (ess-r-package-info dir) '(nil)))
+              (should (= calls 3)))))
+      (delete-directory dir t))))
+
+(ert-deftest ess-r-package-auto-activate-skips-remote-test ()
+  (let ((calls 0))
+    (cl-letf (((symbol-function 'ess-r-package--find-package-path)
+               (lambda (&optional _d)
+                 (setq calls (1+ calls))
+                 nil)))
+      (with-temp-buffer
+        (let ((default-directory (ess-test-create-remote-path "dummy-pkg/R/"))
+              (ess-r-package-auto-activate t))
+          (text-mode)
+          (should (= calls 0))
+          (should (not ess-r-package-mode)))))))
+
 (provide 'ess-test-r-package)
 
 ;;; ess-test-r-package.el ends here
