@@ -68,6 +68,56 @@
         (when (bound-and-true-p flymake-mode)
           (flymake-mode -1))))))
 
+(ert-deftest ess-find-exec-completions-test ()
+  (let* ((tmp (make-temp-file "ess-exec-" t))
+         (good-dir (expand-file-name "good" tmp))
+         (unreadable-dir (expand-file-name "no-read" tmp))
+         (exec-a (expand-file-name "R-4.3" good-dir))
+         (exec-b (expand-file-name "R-devel" good-dir))
+         ;; Use distinct name so this works on case-insensitive filesystems.
+         (exec-lower (expand-file-name "r-4.9" good-dir))
+         (non-exec (expand-file-name "R-4.4" good-dir))
+         (backup (expand-file-name "R-4.3~" good-dir))
+         (subdir (expand-file-name "R-4.5" good-dir)))
+    (unwind-protect
+        (progn
+          (make-directory good-dir)
+          (make-directory unreadable-dir)
+          (make-directory subdir)
+          (dolist (f (list exec-a exec-b exec-lower backup))
+            (write-region "" nil f)
+            (set-file-modes f #o755))
+          (write-region "" nil non-exec)
+          (set-file-modes non-exec #o644)
+          ;; Execute-only directory passes `file-accessible-directory-p'
+          ;; but signals `file-error' when listed.
+          (set-file-modes unreadable-dir #o111)
+          (let ((exec-path (list "" unreadable-dir good-dir))
+                (completion-ignore-case nil)
+                (completion-regexp-list nil))
+            (should (equal (ess-find-exec-completions "R-4")
+                           (list exec-a)))
+            ;; Preserve exact prefix ordering without sorting.
+            (should (equal (ess-find-exec-completions '("R-4" "R-devel"))
+                           (list exec-a exec-b)))
+            (should (equal (ess-find-exec-completions '("R-devel" "R-4"))
+                           (list exec-b exec-a)))
+            (should (null (ess-find-exec-completions nil)))
+            ;; Respect `completion-ignore-case'.
+            (let ((completion-ignore-case t))
+              (should (equal (sort (ess-find-exec-completions "R-4") #'string<)
+                             (sort (list exec-a exec-lower) #'string<))))
+            ;; Respect `completion-regexp-list'.
+            (let ((completion-ignore-case t)
+                  (completion-regexp-list '("\\.9\\'")))
+              (should (equal (ess-find-exec-completions "R-4")
+                             (list exec-lower))))
+            (let ((completion-regexp-list '("\\.3\\'")))
+              (should (equal (ess-find-exec-completions '("R-4" "R-devel"))
+                             (list exec-a))))))
+      (ignore-errors (set-file-modes unreadable-dir #o755))
+      (delete-directory tmp t))))
+
 (provide 'ess-test)
 
 ;;; ess-test.el ends here
