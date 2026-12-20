@@ -1923,7 +1923,7 @@ Returns nil if line starts inside a string, t if in a comment."
      ;; ### or #!
      ((or (looking-at "###")
           (and (looking-at "#!")
-               (= 1 (line-number-at-pos))))
+               (= (line-beginning-position) (point-min))))
       0)
      ;; Single # comment
      ((looking-at "#[^#']")
@@ -1993,7 +1993,7 @@ Returns nil if line starts inside a string, t if in a comment."
 (defun ess-calculate-indent--block-relatively ()
   (ess-save-excursion-when-nil
     (let ((offset (if (looking-at "[})]") 0 (ess-offset 'block)))
-          (start-line (line-number-at-pos)))
+          (start-bol (line-beginning-position)))
       (cond
        ;; Braceless block continuations: only when not in a call
        ((ess-save-excursion-when-nil
@@ -2020,12 +2020,12 @@ Returns nil if line starts inside a string, t if in a comment."
                (progn
                  (forward-line)
                  (back-to-indentation)
-                 (/= (line-number-at-pos) start-line))
+                 (/= (line-beginning-position) start-bol))
                (not (looking-at "[ \t]*\\(#\\|$\\)"))
                (save-excursion
                  (or (ess-jump-expression)
                      (ess-jump-continuations))
-                 (< (line-number-at-pos) start-line))))
+                 (< (line-beginning-position) start-bol))))
         (current-column))
        ;; If a block is not part of a call, we can indent relatively
        ;; from the opening {. First check that enclosing { is first
@@ -2205,10 +2205,9 @@ Returns nil if line starts inside a string, t if in a comment."
       (let ((offset (if (and block
                              containing-sexp
                              (not (eq block 'unbraced))
-                             (save-excursion
-                               (/= (line-number-at-pos)
-                                   (progn (goto-char containing-sexp)
-                                          (line-number-at-pos)))))
+                             (not (<= (line-beginning-position)
+                                      containing-sexp
+                                      (line-end-position))))
                         0
                       offset)))
         (list offset (current-indentation)))))))
@@ -2229,31 +2228,23 @@ Returns nil if line starts inside a string, t if in a comment."
 ;; function checks the minimum indentation for all arguments of the
 ;; current function call or bracket indexing.
 (defun ess-maximum-args-indent (&optional from to)
-  (let* ((to (or to (point)))
-         (to-line (line-number-at-pos to))
-         (from-line (progn
-                      (goto-char (1+ (or from containing-sexp)))
-                      (line-number-at-pos)))
-         max-col)
-    (while (< (line-number-at-pos) to-line)
-      (forward-line)
+  (let ((to-bol (save-excursion
+                  (when to
+                    (goto-char to))
+                  (line-beginning-position)))
+        max-col)
+    (goto-char (1+ (or from containing-sexp)))
+    (while (and (< (point) to-bol)
+                (= (forward-line) 0)
+                (< (point) to-bol))
       (back-to-indentation)
       ;; Ignore the line with the function call, the line to be
       ;; indented, and empty lines.
-      (unless (or (>= (line-number-at-pos) to-line)
-                  (looking-at "[ \t]*\\($\\|#\\)"))
-        (let ((indent (cond
-                       ;; First line: minimum indent is right after (
-                       ((= (line-number-at-pos) from-line)
-                        (save-excursion
-                          (goto-char (1+ containing-sexp))
-                          (current-column)))
-                       ;; Handle lines starting with a comma
-                       ((save-excursion
-                          (looking-at ","))
-                        (+ (current-indentation) 2))
-                       (t
-                        (current-indentation)))))
+      (unless (or (eolp)
+                  (eq (char-after) ?#))
+        (let ((indent (if (eq (char-after) ?,)
+                          (+ (current-indentation) 2)
+                        (current-indentation))))
           (setq max-col (min indent (or max-col indent))))))
     max-col))
 

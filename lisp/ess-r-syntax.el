@@ -912,9 +912,9 @@ expression."
 
 (defun ess-climb-lhs (&optional no-fun-arg climb-line)
   (ess-save-excursion-when-nil
-    (let ((start-line (line-number-at-pos)))
+    (let ((start-bol (line-beginning-position)))
       (ess-climb-operator)
-      (when (and (or climb-line (equal (line-number-at-pos) start-line))
+      (when (and (or climb-line (= (line-beginning-position) start-bol))
                  (ess-behind-definition-op-p no-fun-arg))
         (prog1 t
           (ess-climb-expression))))))
@@ -938,9 +938,9 @@ expression."
 
 ;; Currently returns t if we climbed lines, nil otherwise.
 (defun ess-climb-continuations (&optional cascade ignore-ifelse)
-  (let* ((start-line (line-number-at-pos))
-         (state (list :start-line start-line
-                      :last-line start-line
+  (let* ((start-bol (line-beginning-position))
+         (state (list :start-bol start-bol
+                      :last-bol start-bol
                       :moved 0
                       :last-pos (point)
                       :prev-point nil
@@ -961,18 +961,18 @@ expression."
         (goto-char (plist-get state :prev-point)))
       (if (plist-get state :def-op)
           'def-op
-        (< (line-number-at-pos) (plist-get state :start-line))))))
+        (< (line-beginning-position) (plist-get state :start-bol))))))
 
 (defun ess-climb-continuations--update-state (state cascade &optional op)
   ;; Climbing multi-line expressions should not count as moving up
   (when op
     (plist-put state :expr (ess-ahead-closing-p)))
-  (let ((cur-line (line-number-at-pos)))
-    (when (and (plist-get state :last-line)
-               (< cur-line (plist-get state :last-line))
+  (let ((cur-bol (line-beginning-position)))
+    (when (and (plist-get state :last-bol)
+               (< cur-bol (plist-get state :last-bol))
                (or cascade (not (plist-get state :expr))))
       (plist-put state :moved (1+ (plist-get state :moved)))
-      (plist-put state :last-line cur-line)))
+      (plist-put state :last-bol cur-bol)))
   ;; Don't update counter after climbing operator or climbing too high
   (when (and (not op)
              (<= (plist-get state :moved) 1))
@@ -999,11 +999,11 @@ expression."
                           (setq last-pos (point))
                           (ess-jump-continuation)))
       ;; In calls, operators can start on newlines
-      (let ((start-line (line-number-at-pos)))
+      (let ((start-bol (line-beginning-position)))
         (when (ess-save-excursion-when-nil
                 (and (ess-inside-call-p)
                      (ess-skip-blanks-forward t)
-                     (/= (line-number-at-pos) start-line)
+                     (/= (line-beginning-position) start-bol)
                      (ess-behind-operator-p)))
           (ess-jump-continuations)))
       t)))
@@ -1066,10 +1066,10 @@ expression."
              ;; Check for `else if'
              (prog1 t
                (ess-save-excursion-when-nil
-                 (let ((orig-line (line-number-at-pos)))
+                 (let ((orig-bol (line-beginning-position)))
                    (and (ess-climb-token "else")
                         (or multi-line
-                            (eq orig-line (line-number-at-pos)))))))))
+                            (= orig-bol (line-beginning-position)))))))))
           ((ess-climb-token "else")))))
 
 
@@ -1117,11 +1117,10 @@ without curly braces."
 ;; Broken else: if \n else
 (defun ess-maybe-climb-broken-else (&optional same-line)
   (ess-save-excursion-when-nil
-    ;; Don't record current line if not needed (expensive operation)
-    (let ((cur-line (when same-line (line-number-at-pos))))
+    (let ((cur-bol (when same-line (line-beginning-position))))
       (and (ess-climb-token "else")
            (if same-line
-               (= cur-line (line-number-at-pos))
+               (= cur-bol (line-beginning-position))
              t)))))
 
 (defun ess-skip-curly-backward ()
