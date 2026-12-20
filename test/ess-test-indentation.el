@@ -174,6 +174,37 @@ stuff2
     stuff2
 ")
 
+(ert-deftest test-ess-maximum-args-indent ()
+  "Verify `ess-maximum-args-indent' edge cases without `line-number-at-pos'."
+  (with-temp-buffer
+    (ess-r-mode)
+    (insert "foo(a = 1,\n"
+            "    b = 2,\n"
+            "  # comment\n"
+            "\n"
+            "   c = 3,\n"
+            "  , d = 4,\n"
+            "    e = 5)\n")
+    (let ((open-pos (save-excursion
+                      (goto-char (point-min))
+                      (search-forward "(")
+                      (1- (point)))))
+      ;; Same line as opening paren: no intermediate lines -> nil
+      (goto-char (1+ open-pos))
+      (should (null (ess-maximum-args-indent open-pos)))
+      ;; Second line (first arg on new line): no intermediate lines -> nil
+      (goto-char (point-min))
+      (search-forward "b = 2")
+      (should (null (ess-maximum-args-indent open-pos)))
+      ;; Line after comment/blank/c=3: min of b=2 (col 4) and c=3 (col 3) -> 3
+      (goto-char (point-min))
+      (search-forward ", d = 4")
+      (should (= 3 (ess-maximum-args-indent open-pos)))
+      ;; Line after leading-comma line (col 2 + 2 = 4): min(4, 3, 4) -> 3
+      (goto-char (point-min))
+      (search-forward "e = 5")
+      (should (= 3 (ess-maximum-args-indent open-pos))))))
+
 (provide 'ess-test-indentation)
 
 ;; Local Variables:
