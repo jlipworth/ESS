@@ -39,12 +39,13 @@
 
 ;;; Code:
 
-(eval-and-compile
+(eval-when-compile
   (when (< emacs-major-version 26)
     (require 'cl))
   (require 'cl-lib)
   (require 'tramp)
-  (require 'subr-x)
+  (require 'subr-x))
+(eval-and-compile
   (require 'ess-utils))
 (require 'comint)
 (require 'compile)
