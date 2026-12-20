@@ -60,6 +60,40 @@
   (require 'ess-r-flymake)
   (should (eq (car (last ess-r-mode-hook)) #'ess-r-setup-flymake)))
 
+(ert-deftest ess-find-exec-completions-test ()
+  (let* ((tmp (make-temp-file "ess-exec-" t))
+         (good-dir (expand-file-name "good" tmp))
+         (unreadable-dir (expand-file-name "no-read" tmp))
+         (exec-a (expand-file-name "R-4.3" good-dir))
+         (exec-b (expand-file-name "R-devel" good-dir))
+         (exec-lower (expand-file-name "r-4.3" good-dir))
+         (non-exec (expand-file-name "R-4.4" good-dir))
+         (backup (expand-file-name "R-4.3~" good-dir))
+         (subdir (expand-file-name "R-4.5" good-dir)))
+    (unwind-protect
+        (progn
+          (make-directory good-dir)
+          (make-directory unreadable-dir)
+          (make-directory subdir)
+          (dolist (f (list exec-a exec-b exec-lower backup))
+            (write-region "" nil f)
+            (set-file-modes f #o755))
+          (write-region "" nil non-exec)
+          (set-file-modes non-exec #o644)
+          ;; Execute-only directory passes `file-accessible-directory-p'
+          ;; but signals `file-error' when listed.
+          (set-file-modes unreadable-dir #o111)
+          (let ((exec-path (list "" unreadable-dir good-dir))
+                (completion-ignore-case nil))
+            (should (equal (ess-find-exec-completions "R-4")
+                           (list exec-a)))
+            (should (equal (sort (ess-find-exec-completions '("R-4" "R-devel"))
+                                 #'string<)
+                           (list exec-a exec-b)))
+            (should (null (ess-find-exec-completions nil)))))
+      (ignore-errors (set-file-modes unreadable-dir #o755))
+      (delete-directory tmp t))))
+
 (provide 'ess-test)
 
 ;;; ess-test.el ends here

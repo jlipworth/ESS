@@ -218,19 +218,27 @@ no matter the reason for exiting early (e.g. error or quit)."
 (define-obsolete-function-alias 'ess-find-exec #'ess-find-exec-completions "ESS 19.04")
 (defun ess-find-exec-completions (root)
   "Given the ROOT of an executable file name, find all possible completions.
-Search for the executables in the variable `exec-path'."
-  (let (executables)
-    (dolist (dir exec-path)
-      (when (and (> (length dir) 0)
-                 (file-accessible-directory-p dir))
-        ;; the first test above excludes "" from exec-path, which can be
-        ;; problematic with Tramp.
-        (dolist (f (file-name-all-completions root dir))
-          (setq f (expand-file-name f dir))
-          (when (and (file-executable-p f)
-                     (not (backup-file-name-p f))
-                     (not (file-directory-p f)))
-            (push f executables)))))
+Search for the executables in the variable `exec-path'.
+ROOT may be a string or a list of prefix strings."
+  (let* ((roots (if (listp root) root (list root)))
+         (regexp (when roots
+                   (concat "\\`" (regexp-opt roots))))
+         (case-fold-search completion-ignore-case)
+         executables)
+    (when regexp
+      (dolist (dir exec-path)
+        (when (and (> (length dir) 0)
+                   (file-accessible-directory-p dir))
+          ;; the first test above excludes "" from exec-path, which can be
+          ;; problematic with Tramp.
+          (dolist (f (condition-case nil
+                         (directory-files dir nil regexp t)
+                       (file-error nil)))
+            (setq f (expand-file-name f dir))
+            (when (and (file-executable-p f)
+                       (not (backup-file-name-p f))
+                       (not (file-directory-p f)))
+              (push f executables))))))
     executables))
 
 (defun ess-drop-non-directories (file-strings)

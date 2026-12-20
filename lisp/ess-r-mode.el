@@ -1098,9 +1098,7 @@ as `ess-r-created-runners' upon ESS initialization."
                        ess-rterm-version-paths)
              (delete-dups
               (mapcar #'file-name-nondirectory
-                      (apply #'nconc
-                             (mapcar #'ess-find-exec-completions
-                                     ess-r-runner-prefixes)))))))
+                      (ess-find-exec-completions ess-r-runner-prefixes))))))
       ;; Iterate over each string in VERSIONS, creating a new defun each time.
       (setq ess-r-created-runners versions)
       (if verbose
