@@ -55,6 +55,11 @@
   (should (equal (list 'a 'b 'c 'd 'e 'f 'g 'h 'i 'j)
                  (ess-flatten-list '((a . b) c (d . e) (f g h) i . j)))))
 
+(ert-deftest ess-r-flymake-hook-appended ()
+  (skip-unless (<= 26 emacs-major-version))
+  (require 'ess-r-flymake)
+  (should (eq (car (last ess-r-mode-hook)) #'ess-r-setup-flymake)))
+
 (provide 'ess-test)
 
 ;;; ess-test.el ends here
